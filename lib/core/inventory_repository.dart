@@ -14,14 +14,16 @@ final inventoryStreamProvider =
 });
 
 // 2. Derived stream for Low Stock items (FR-06)
-final lowStockProvider = Provider.autoDispose<AsyncValue<List>>((ref) {
-  return ref.watch(inventoryStreamProvider).whenData(
-        (items) => items.where((item) {
-          final qty = (item['quantity'] as num?)?.toInt() ?? 0;
-          final threshold = (item['minThreshold'] as num?)?.toInt() ?? 10;
-          return qty <= threshold;
-        }).toList(),
-      );
+final recentMovementsProvider =
+    StreamProvider.autoDispose<List>((ref) {
+  return FirebaseFirestore.instance
+      .collection('stock_movements')
+      .orderBy('timestamp', descending: true)
+      .limit(10)
+      .snapshots()
+      .map((snapshot) => snapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList());
 });
 
 // 3. Repository for CRUD & Stock Movement (FR-03)

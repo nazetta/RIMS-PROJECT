@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-
 import 'account_screen.dart';
 import 'ai_scanner_screen.dart';
 import 'dashboard_screen.dart';
@@ -34,7 +33,7 @@ class _MainShellState extends State<MainShell> {
         case 2:
           return 'Crew Accounts';
         case 3:
-          return 'Add Batch';
+          return 'Batch';
         case 4:
           return 'AI Receipt Scanner';
         default:
@@ -49,14 +48,14 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final screens = widget.isManagement
         ? [
-            const DashboardScreen(isManagement: true),
+            const DashboardScreen(),
             const InventoryListScreen(isManagement: true),
             const AccountScreen(isManagement: true),
             const QualityControlScreen(),
             const AiScannerScreen(),
           ]
         : [
-            const DashboardScreen(isManagement: false),
+            const DashboardScreen(),
             const InventoryListScreen(isManagement: false),
           ];
 
@@ -76,7 +75,7 @@ class _MainShellState extends State<MainShell> {
             ),
             NavigationDestination(
               icon: Icon(Icons.add_box_outlined),
-              label: 'Add Batch',
+              label: 'Batch',
             ),
             NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
