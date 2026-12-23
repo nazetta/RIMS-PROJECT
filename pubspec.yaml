@@ -16,6 +16,9 @@ dependencies:
   cloud_firestore: ^7.3.0
   cloud_functions: ^7.2.0
 
+  material_ui: any
+  firebase_database: ^13.2.0
+  cloud_firestore: ^7.3.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
