@@ -1,8 +1,8 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/auth_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
@@ -16,7 +16,11 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  runApp(const RimsApp());
+  runApp(
+    const ProviderScope(
+      child: RimsApp(),
+    ),
+  );
 }
 
 class RimsApp extends StatelessWidget {
