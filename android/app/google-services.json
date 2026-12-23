@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "813036036043",
+    "firebase_url": "https://rims-project-teamaacgk-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "rims-project-teamaacgk",
+    "storage_bucket": "rims-project-teamaacgk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:813036036043:android:0c6c6d6551a599f721e04e",
+        "android_client_info": {
+          "package_name": "com.example.rims_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAbSOXu7FwVGs6EbkQi_PvcjIf7IprwmrY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
