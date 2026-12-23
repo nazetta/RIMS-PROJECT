@@ -21,6 +21,7 @@ class AppUser {
   final bool isActive;
 
   bool get isManagement => role == UserRole.management;
+  bool get isProductionCrew => role == UserRole.productionCrew;
 
   factory AppUser.fromMap(String uid, Map<String, dynamic> data) {
     final roleValue = data['role'] as String?;

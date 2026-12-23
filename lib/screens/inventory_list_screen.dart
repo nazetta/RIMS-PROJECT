@@ -1,37 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-
-import '../core/dummy_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 
-class InventoryListScreen extends StatefulWidget {
+class InventoryListScreen extends ConsumerWidget {
   final bool isManagement;
 
   const InventoryListScreen({super.key, required this.isManagement});
 
   @override
-  State<InventoryListScreen> createState() => _InventoryListScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inventoryAsync = ref.watch(inventoryStreamProvider);
 
-class _InventoryListScreenState extends State<InventoryListScreen> {
-  late List _items;
-
-  @override
-  void initState() {
-    super.initState();
-    _items = DummyData.inventoryItems.map((e) => Map.of(e)).toList();
-  }
-
-  void _updateQty(int index, int delta) {
-    final current = _items[index]['quantity'] as int;
-    if (current + delta < 0) return;
-    setState(() {
-      _items[index]['quantity'] = current + delta;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lowCount = _items.where((i) => i['quantity'] < i['minStock']).length;
+    return inventoryAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => Center(child: Text('Error loading inventory: $err')),
+      data: (items) {
+        final lowCount = items
+            .where((i) => (i['quantity'] as num? ?? 0) < (i['minStock'] as num? ?? 0))
+            .length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -97,7 +84,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   ),
                 ),
                 Text(
-                  widget.isManagement
+                  isManagement
                       ? 'Admin can increase or decrease'
                       : 'Crew can decrease only',
                   style: const TextStyle(
@@ -115,15 +102,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: widget.isManagement
+                    color: isManagement
                         ? AppTheme.softGreenBg
                         : AppTheme.softBlueBg,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    widget.isManagement ? 'Admin' : 'Crew',
+                    isManagement ? 'Admin' : 'Crew',
                     style: TextStyle(
-                      color: widget.isManagement
+                      color: isManagement
                           ? AppTheme.statusGood
                           : AppTheme.navy,
                       fontWeight: FontWeight.bold,
@@ -131,7 +118,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     ),
                   ),
                 ),
-                if (widget.isManagement) ...[
+                if (isManagement) ...[
                   const SizedBox(width: 8),
                   Container(
                     decoration: BoxDecoration(
@@ -159,8 +146,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         const SizedBox(height: 14),
 
         // Inventory Cards
-        ...List.generate(_items.length, (index) {
-          final item = _items[index];
+        ...List.generate(items.length, (index) {
+          final item = items[index];
           final isLow = item['quantity'] < item['minStock'];
 
           return Container(
@@ -236,7 +223,16 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                           color: AppTheme.navy,
                           size: 18,
                         ),
-                        onPressed: () => _updateQty(index, -1),
+                        onPressed: () { // Deduct stock button
+                          final current = (item['quantity'] as num?)?.toInt() ?? 0;
+                          if (current <= 0) return;
+                          ref.read(inventoryRepositoryProvider).updateStock(
+                                docId: item['id'],
+                                newQuantity: current - 1,
+                                reason: 'Manual deduct',
+                                updatedBy: isManagement ? 'Admin' : 'Crew',
+                              );
+                        },
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -268,20 +264,28 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                           ],
                         ),
                       ),
-                      if (widget.isManagement)
+                      if (isManagement)
                         IconButton(
                           icon: const Icon(
                             Icons.add,
                             color: AppTheme.navy,
                             size: 18,
                           ),
-                          onPressed: () => _updateQty(index, 1),
+                          onPressed: () { // Add stock button
+                            final current = (item['quantity'] as num?)?.toInt() ?? 0;
+                            ref.read(inventoryRepositoryProvider).updateStock(
+                                  docId: item['id'],
+                                  newQuantity: current + 1,
+                                  reason: 'Manual add',
+                                  updatedBy: 'Admin',
+                                );
+                          },
                         ),
                     ],
                   ),
                 ),
 
-                if (widget.isManagement) ...[
+                if (isManagement) ...[
                   const SizedBox(width: 4),
                   IconButton(
                     icon: const Icon(
@@ -289,14 +293,17 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       color: AppTheme.statusDanger,
                       size: 20,
                     ),
-                    onPressed: () => setState(() => _items.removeAt(index)),
+                    onPressed: () => ref.read(inventoryRepositoryProvider).deleteItem(item['id']),
                   ),
                 ],
               ],
             ),
           );
         }),
-      ],
+      ], //Close ListView children
     );
-  }
-}
+    
+      }, //Close data: (items) { ... }
+  ); // Close inventoryAsync.when
+  } //Close build method
+} // Close class InventoryListScreen
