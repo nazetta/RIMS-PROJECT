@@ -50,22 +50,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyCOGhaD2syD0uiTwNU31Q3sSSOWsHmejcA',
-    appId: '1:813036036043:web:ffa30892a42a89b421e04e',
-    messagingSenderId: '813036036043',
-    projectId: 'rims-project-teamaacgk',
-    authDomain: 'rims-project-teamaacgk.firebaseapp.com',
-    databaseURL: 'https://rims-project-teamaacgk-default-rtdb.asia-southeast1.firebasedatabase.app',
-    storageBucket: 'rims-project-teamaacgk.firebasestorage.app',
-    measurementId: 'G-8GCZ5JLKBN',
+    apiKey: 'AIzaSyBIxRJxHeNY2pGxJNJvV97wJdv7yrnfl9w',
+    appId: '1:762156604598:web:cb7ae8fe119bfec3035a17',
+    messagingSenderId: '762156604598',
+    projectId: 'rims-project-d246b',
+    authDomain: 'rims-project-d246b.firebaseapp.com',
+    storageBucket: 'rims-project-d246b.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAbSOXu7FwVGs6EbkQi_PvcjIf7IprwmrY',
-    appId: '1:813036036043:android:0c6c6d6551a599f721e04e',
-    messagingSenderId: '813036036043',
-    projectId: 'rims-project-teamaacgk',
-    databaseURL: 'https://rims-project-teamaacgk-default-rtdb.asia-southeast1.firebasedatabase.app',
-    storageBucket: 'rims-project-teamaacgk.firebasestorage.app',
+    apiKey: 'AIzaSyBaJ3TH3cr0y1Ru_w3Piaq27bRF-fqG5Gg',
+    appId: '1:762156604598:android:b7392c74cbfe6d1b035a17',
+    messagingSenderId: '762156604598',
+    projectId: 'rims-project-d246b',
+    storageBucket: 'rims-project-d246b.firebasestorage.app',
   );
 }

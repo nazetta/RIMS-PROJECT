@@ -4,13 +4,18 @@ import 'account_screen.dart';
 import 'ai_scanner_screen.dart';
 import 'dashboard_screen.dart';
 import 'inventory_list_screen.dart';
-import 'login_screen.dart';
+import '../core/auth_repository.dart';
 import 'quality_control_screen.dart';
 
 class MainShell extends StatefulWidget {
   final bool isManagement;
+  final AuthService authRepository;
 
-  const MainShell({super.key, required this.isManagement});
+  const MainShell({
+    super.key,
+    required this.isManagement,
+    required this.authRepository,
+  });
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -97,12 +102,19 @@ class _MainShellState extends State<MainShell> {
                 IconButton(
                   tooltip: 'Logout',
                   icon: const Icon(Icons.logout_rounded),
-                  onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    );
-                  },
+                  onPressed: () async {
+  try {
+    await widget.authRepository.signOut();
+  } catch (e) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to log out. Please try again.'),
+      ),
+    );
+  }
+},
                 ),
               ]
             : null,
