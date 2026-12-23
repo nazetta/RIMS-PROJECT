@@ -1,295 +1,177 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../core/ai_service.dart';
 
-import '../core/theme/app_theme.dart';
-
-class AiScannerScreen extends StatelessWidget {
+class AiScannerScreen extends StatefulWidget {
   const AiScannerScreen({super.key});
+  @override
+  State<AiScannerScreen> createState() => _AiScannerScreenState();
+}
 
-  void _openReviewSheet(BuildContext context) {
-    final supplierCtrl = TextEditingController(text: 'Borsa Food');
-    final invoiceCtrl = TextEditingController(text: '#BF-10482');
-    final dateCtrl = TextEditingController(text: '16 Jun 2026');
-    final totalCtrl = TextEditingController(text: 'RM 428.60');
+class _AiScannerScreenState extends State<AiScannerScreen> {
+  final _picker = ImagePicker();
+  final _service = AiService();
+  Uint8List? _image;
+  String _mimeType = 'image/jpeg';
+  ReceiptData? _receipt;
+  bool _busy = false;
+  String? _error;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          16,
-          20,
-          MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+  Future<void> _select(ImageSource source) async {
+    try {
+      final file = await _picker.pickImage(source: source, imageQuality: 75, maxWidth: 1600);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) throw StateError('Image must be under 8 MB.');
+      if (!mounted) return;
+      setState(() {
+        _image = bytes;
+        _mimeType = file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+        _receipt = null;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Unable to select image: $e');
+    }
+  }
+
+  Future<void> _analyze() async {
+    if (_image == null || _busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final result = await _service.analyze(_image!, _mimeType);
+      if (mounted) setState(() => _receipt = result);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'AI analysis failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _review() async {
+    final receipt = _receipt;
+    if (receipt == null) return;
+    final supplier = TextEditingController(text: receipt.supplier);
+    final invoice = TextEditingController(text: receipt.invoice);
+    final date = TextEditingController(text: receipt.date);
+    final total = TextEditingController(text: receipt.total.toStringAsFixed(2));
+    final rows = receipt.items.map((i) => [
+      TextEditingController(text: i.name),
+      TextEditingController(text: i.quantity.toString()),
+      TextEditingController(text: i.price.toStringAsFixed(2)),
+    ]).toList();
+    try {
+      await showModalBottomSheet<void>(
+        context: context, isScrollControlled: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, updateSheet) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.viewInsetsOf(sheetContext).bottom + 16),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Review scanned receipt', style: Theme.of(context).textTheme.titleLarge),
+                  const Text('AI can make mistakes. Check every field before saving.'),
+                  TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
+                  TextField(controller: invoice, decoration: const InputDecoration(labelText: 'Invoice')),
+                  TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+                  TextField(controller: total, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Receipt total (RM)')),
+                  const SizedBox(height: 12),
+                  const Text('Items (price = line total)'),
+                  for (final row in rows) Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Expanded(flex: 3, child: TextField(controller: row[0], decoration: const InputDecoration(labelText: 'Item'))),
+                      const SizedBox(width: 6),
+                      Expanded(flex: 2, child: TextField(controller: row[1], keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Qty'))),
+                      const SizedBox(width: 6),
+                      Expanded(flex: 2, child: TextField(controller: row[2], keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'RM'))),
+                      IconButton(onPressed: () => updateSheet(() => rows.remove(row)), icon: const Icon(Icons.delete_outline)),
+                    ]),
+                  ),
+                  TextButton.icon(onPressed: () => updateSheet(() => rows.add([
+                    TextEditingController(), TextEditingController(text: '1'), TextEditingController(text: '0'),
+                  ])), icon: const Icon(Icons.add), label: const Text('Add item')),
+                  FilledButton(
+                    onPressed: _busy ? null : () async {
+                      final amount = double.tryParse(total.text.trim());
+                      final parsed = rows.map((r) => ReceiptItem(
+                        name: r[0].text.trim(),
+                        quantity: double.tryParse(r[1].text.trim()) ?? -1,
+                        price: double.tryParse(r[2].text.trim()) ?? -1,
+                      )).toList();
+                      if (supplier.text.trim().isEmpty || amount == null || amount < 0 || parsed.isEmpty ||
+                          parsed.any((i) => i.name.isEmpty || i.quantity <= 0 || i.price < 0)) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                          const SnackBar(content: Text('Please correct supplier, total and item values.')));
+                        return;
+                      }
+                      final reviewed = ReceiptData(supplier: supplier.text.trim(), invoice: invoice.text.trim(),
+                        date: date.text.trim(), total: amount, items: parsed);
+                      updateSheet(() => _busy = true);
+                      try {
+                        await _service.saveReviewed(reviewed);
+                        if (!mounted) return;
+                        setState(() => _receipt = reviewed);
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('Reviewed receipt saved. Inventory not changed.')));
+                      } catch (e) {
+                        if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(
+                          SnackBar(content: Text('Save failed: $e')));
+                      } finally {
+                        if (mounted) setState(() => _busy = false);
+                      }
+                    },
+                    child: const Text('Confirm & Save Receipt'),
+                  ),
+                ]),
               ),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Text(
-                  'Review Scanned Data',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.navy,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.softGreenBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.edit,
-                    size: 16,
-                    color: AppTheme.statusGood,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ],
-            ),
-            const Row(
-              children: [
-                Icon(
-                  Icons.warning_rounded,
-                  size: 16,
-                  color: AppTheme.statusWarning,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  'Tap any field to edit incorrect data.',
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: supplierCtrl,
-              decoration: const InputDecoration(labelText: 'Supplier Name'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: invoiceCtrl,
-              decoration: const InputDecoration(labelText: 'Invoice Number'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: dateCtrl,
-              decoration: const InputDecoration(labelText: 'Date'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: totalCtrl,
-              decoration: const InputDecoration(labelText: 'Total Amount'),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.emerald,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Synced to Google Sheets (UI Preview)'),
-                    ),
-                  );
-                },
-                child: const Text(
-                  'Confirm & Sync',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      supplier.dispose(); invoice.dispose(); date.dispose(); total.dispose();
+      for (final row in rows) { for (final c in row) { c.dispose(); } }
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Dark Scanner Viewfinder
-        Container(
-          height: 240,
-          decoration: BoxDecoration(
-            color: const Color(0xFF151E32),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 130,
-                height: 160,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Column(
-                  children: [
-                    Text(
-                      'BORSA FOOD',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                        color: AppTheme.navy,
-                      ),
-                    ),
-                    SizedBox(height: 16),
-                    Divider(thickness: 3),
-                    Divider(thickness: 3),
-                    Divider(thickness: 3),
-                  ],
-                ),
-              ),
-              Container(height: 2, width: 220, color: AppTheme.emerald),
-              const Positioned(
-                bottom: 12,
-                child: Text(
-                  'Hold receipt within frame',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // AI Parsed Header
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'AI PARSED',
-                  style: TextStyle(
-                    color: AppTheme.emerald,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                  ),
-                ),
-                Text(
-                  'Receipt details',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.navy,
-                  ),
-                ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppTheme.softGreenBg,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text(
-                '98% match',
-                style: TextStyle(
-                  color: AppTheme.statusGood,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        // Parsed Details Card
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Column(
-            children: [
-              _detailRow('Supplier', 'Borsa Food'),
-              const Divider(height: 1),
-              _detailRow('Invoice', '#BF-10482'),
-              const Divider(height: 1),
-              _detailRow('Date', '16 Jun 2026'),
-              const Divider(height: 1),
-              _detailRow('Total', 'RM 428.60'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        SizedBox(
-          height: 50,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.emerald,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            onPressed: () => _openReviewSheet(context),
-            child: const Text(
-              'Sync to Google Sheets',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(16), children: [
+      Text('AI Receipt Scanner', style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 12),
+      if (_image == null)
+        const SizedBox(height: 180, child: Card(child: Center(child: Text('Select a receipt image to begin'))))
+      else
+        ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(_image!, height: 220, fit: BoxFit.contain)),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, children: [
+        OutlinedButton.icon(onPressed: _busy ? null : () => _select(ImageSource.camera),
+          icon: const Icon(Icons.camera_alt_outlined), label: const Text('Camera')),
+        OutlinedButton.icon(onPressed: _busy ? null : () => _select(ImageSource.gallery),
+          icon: const Icon(Icons.photo_library_outlined), label: const Text('Gallery')),
+      ]),
+      FilledButton.icon(onPressed: _image == null || _busy ? null : _analyze,
+        icon: const Icon(Icons.auto_awesome), label: const Text('Analyze Receipt')),
+      if (_busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
+      if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!,
+        style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      if (_receipt != null) ...[
+        const SizedBox(height: 16),
+        Text('AI result (not yet verified)', style: Theme.of(context).textTheme.titleMedium),
+        ListTile(title: Text(_receipt!.supplier), subtitle: Text('${_receipt!.invoice} • ${_receipt!.date}'),
+          trailing: Text('RM ${_receipt!.total.toStringAsFixed(2)}')),
+        for (final item in _receipt!.items)
+          ListTile(title: Text(item.name), subtitle: Text('Qty: ${item.quantity}'),
+            trailing: Text('RM ${item.price.toStringAsFixed(2)}')),
+        FilledButton.icon(onPressed: _busy ? null : _review, icon: const Icon(Icons.edit_note),
+          label: const Text('Review, Edit & Save')),
       ],
-    );
-  }
-
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(color: Color(0xFF64748B))),
-          Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: AppTheme.navy,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 }
