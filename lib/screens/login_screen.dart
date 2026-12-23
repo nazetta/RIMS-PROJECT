@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
-import 'main_shell.dart';
+import '../core/auth_repository.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    required this.authRepository,
+  });
+
+  final AuthService authRepository;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -13,7 +18,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -22,17 +29,31 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _handleLogin() async {
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
-    // TODO (Chan): Replace with Firebase Auth signIn() and Firestore role check (FR-02)
-    final email = _emailController.text.trim().toLowerCase();
-    final isManagement = email.contains('admin');
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => MainShell(isManagement: isManagement)),
-    );
+    setState(() => _isLoading = true);
+    try {
+      await widget.authRepository.signIn(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+      // AuthGate in main.dart listens to authStateChanges and opens MainShell.
+    } on AuthRepositoryException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -68,29 +89,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         ?.copyWith(color: Colors.grey[600]),
                   ),
                   const SizedBox(height: 32),
-
-                  // Email field
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.username, AutofillHints.email],
                     decoration: const InputDecoration(
                       labelText: 'Email',
-                      hintText: 'admin@rims.com or crew@rims.com',
+                      hintText: 'Enter your registered email',
                       prefixIcon: Icon(Icons.email_outlined),
                     ),
                     validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter your email';
+                      final email = value?.trim() ?? '';
+                      if (email.isEmpty) return 'Please enter your email';
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+                        return 'Please enter a valid email address';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
-
-                  // Password field
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
+                    autofillHints: const [AutofillHints.password],
+                    onFieldSubmitted: (_) => _handleLogin(),
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
@@ -101,26 +124,27 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? Icons.visibility_off
                               : Icons.visibility,
                         ),
-                        onPressed: () {
-                          setState(() => _obscurePassword = !_obscurePassword);
-                        },
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please enter your password';
-                      }
-                      return null;
-                    },
+                    validator: (value) => value == null || value.isEmpty
+                        ? 'Please enter your password'
+                        : null,
                   ),
                   const SizedBox(height: 24),
-
-                  // Login button
                   SizedBox(
                     height: 48,
                     child: FilledButton(
-                      onPressed: _handleLogin,
-                      child: const Text('Log In'),
+                      onPressed: _isLoading ? null : _handleLogin,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Log In'),
                     ),
                   ),
                 ],

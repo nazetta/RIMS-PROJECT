@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "762156604598",
+    "project_id": "rims-project-d246b",
+    "storage_bucket": "rims-project-d246b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:762156604598:android:b7392c74cbfe6d1b035a17",
+        "android_client_info": {
+          "package_name": "com.example.rims_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBaJ3TH3cr0y1Ru_w3Piaq27bRF-fqG5Gg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
