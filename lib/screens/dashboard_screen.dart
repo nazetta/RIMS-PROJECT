@@ -1,502 +1,341 @@
 import 'package:material_ui/material_ui.dart';
-
-import '../core/dummy_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
-import 'low_stock_screen.dart';
-import 'quality_control_screen.dart';
 
-class DashboardScreen extends StatelessWidget {
-  final bool isManagement;
+class DashboardScreen extends ConsumerWidget {
+  const DashboardScreen({super.key});
 
-  const DashboardScreen({super.key, this.isManagement = true});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inventoryAsync = ref.watch(inventoryStreamProvider);
+    final movementsAsync = ref.watch(recentMovementsProvider);
 
-  void _showCrewProfileModal(BuildContext context) {
-    final phoneController = TextEditingController(text: '0113958967');
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+    final items = inventoryAsync.value ?? [];
+    final totalBatches = items.length;
+    final lowCount = items
+        .where((i) =>
+            ((i['quantity'] as num?)?.toInt() ?? 0) <
+            ((i['minStock'] as num?)?.toInt() ?? 0))
+        .length;
+
+    // Build a lookup map: { itemId: itemName } so existing and new logs show names
+    final itemNamesById = <String, String>{
+      for (final item in items)
+        if (item['id'] != null)
+          item['id'].toString(): item['name']?.toString() ?? 'Unknown Item',
+    };
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Operations Overview Header + Admin Pill
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Operations overview',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.navy,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE6F4EA),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text(
+                'Admin',
+                style: TextStyle(
+                  color: AppTheme.emerald,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // 2x2 KPI Cards Grid
+        Row(
+          children: [
+            Expanded(
+              child: _KpiCard(
+                value: '$totalBatches',
+                label: 'Total Batches',
+                icon: Icons.inventory_2_rounded,
+                iconBgColor: const Color(0xFFE8EEF9),
+                iconColor: AppTheme.navy,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _KpiCard(
+                value: '$lowCount',
+                label: 'Low Stock Items',
+                icon: Icons.warning_rounded,
+                iconBgColor: const Color(0xFFFAF1C7),
+                iconColor: const Color(0xFFC27803),
+                cardBgColor: const Color(0xFFFFFAF0),
+                borderColor: const Color(0xFFF3D5A5),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Row(
+          children: [
+            Expanded(
+              child: _KpiCard(
+                value: '24',
+                label: 'Received Today',
+                icon: Icons.bar_chart_rounded,
+                iconBgColor: Color(0xFFE2F5E9),
+                iconColor: Color(0xFF2E7D32),
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: _KpiCard(
+                value: '3',
+                label: 'Pending Logs',
+                icon: Icons.access_time_filled_rounded,
+                iconBgColor: Color(0xFFF1E8FD),
+                iconColor: Color(0xFF7C3AED),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Recent Logs Card
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const CircleAvatar(
-                    radius: 28,
-                    backgroundColor: AppTheme.navy,
-                    child: Text(
-                      'KC',
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CREW ACTIVITY',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF64748B),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Recent logs',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      // Optional: navigate to full logs screen
+                    },
+                    child: const Text(
+                      'View all',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.emerald,
                         fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                        fontSize: 15,
                       ),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Color(0xFF64748B)),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
                 ],
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Crew profile',
-                style: TextStyle(
-                  fontSize: 22,
+              const Divider(height: 24, color: Color(0xFFE2E8F0)),
+
+              movementsAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    'Error loading logs: $err',
+                    style: const TextStyle(color: AppTheme.statusDanger),
+                  ),
+                ),
+                data: (logs) {
+                  if (logs.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          'No recent activity logs yet.',
+                          style: TextStyle(color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: logs.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 16),
+                    itemBuilder: (context, index) {
+                      final log = logs[index];
+                      final reason =
+                          log['reason']?.toString() ?? 'Stock update';
+                      final newQty = (log['newQuantity'] as num?)?.toInt() ?? 0;
+                      final updatedBy =
+                          log['updatedBy']?.toString() ?? 'Unknown';
+                      final itemId = log['itemId']?.toString() ?? '';
+
+                      // Prefer itemName saved on the log, otherwise look it up from inventory
+                      final logItemName = log['itemName']?.toString();
+                      final displayName =
+                          (logItemName != null && logItemName.isNotEmpty)
+                              ? logItemName
+                              : (itemNamesById[itemId] ?? 'Deleted Item');
+
+                      final isAdd = reason.toLowerCase().contains('add') ||
+                          reason.toLowerCase().contains('restock');
+                      final dotColor = isAdd
+                          ? AppTheme.emerald
+                          : const Color(0xFF6488EA);
+
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: dotColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$reason — New qty: $newQty',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.navy,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'By $updatedBy • Item: $displayName',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  final String value;
+  final String label;
+  final IconData icon;
+  final Color iconBgColor;
+  final Color iconColor;
+  final Color cardBgColor;
+  final Color borderColor;
+
+  const _KpiCard({
+    required this.value,
+    required this.label,
+    required this.icon,
+    required this.iconBgColor,
+    required this.iconColor,
+    this.cardBgColor = Colors.white,
+    this.borderColor = const Color(0xFFE2E8F0),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 170,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: cardBgColor,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBgColor,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              icon,
+              color: iconColor,
+              size: 24,
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 32,
                   fontWeight: FontWeight.bold,
                   color: AppTheme.navy,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Your account details and contact number.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              _infoBox('NAME', 'Kitchen Crew'),
-              const SizedBox(height: 12),
-              _infoBox('USER ID', '8d9a2ee7-1a4a-4f56-8b86-52da4338d501'),
-              const SizedBox(height: 16),
-              const Text(
-                'Phone Number',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.navy,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.emerald,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Phone number saved (UI Preview)'),
-                      ),
-                    );
-                  },
-                  child: const Text(
-                    'Save Phone Number',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _infoBox(String label, String value) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF64748B),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.navy,
-            ),
-          ),
         ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lowCount = DummyData.inventoryItems
-        .where((i) => i['quantity'] < i['minStock'])
-        .length;
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Top Header Row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!isManagement)
-                  const Text(
-                    'Monday, 16 June',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                  ),
-                Text(
-                  isManagement ? 'Operations overview' : 'Kitchen overview',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.navy,
-                  ),
-                ),
-              ],
-            ),
-            if (isManagement)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.softGreenBg,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Admin',
-                  style: TextStyle(
-                    color: AppTheme.statusGood,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-              )
-            else
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.softGreenBg,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.circle, size: 8, color: AppTheme.emerald),
-                        SizedBox(width: 5),
-                        Text(
-                          'Live',
-                          style: TextStyle(
-                            color: AppTheme.statusGood,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () => _showCrewProfileModal(context),
-                    child: const CircleAvatar(
-                      radius: 22,
-                      backgroundColor: AppTheme.navy,
-                      child: Text(
-                        'KC',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // 2x2 KPI Grid
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 14,
-          mainAxisSpacing: 14,
-          childAspectRatio: 0.95,
-          children: [
-            _kpiCard(
-              context,
-              icon: Icons.inventory_2_rounded,
-              iconBg: AppTheme.softBlueBg,
-              iconColor: AppTheme.navy,
-              value: '12',
-              title: isManagement ? 'Total Batches' : 'Active Batches',
-              subtitle: isManagement ? null : '3 due today',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const QualityControlScreen()),
-              ),
-            ),
-            _kpiCard(
-              context,
-              icon: Icons.warning_rounded,
-              iconBg: const Color(0xFFFEF3C7),
-              iconColor: AppTheme.statusWarning,
-              value: '$lowCount',
-              title: 'Low Stock Items',
-              subtitle: isManagement ? null : 'Needs attention',
-              isHighlighted: isManagement,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const LowStockScreen()),
-              ),
-            ),
-            _kpiCard(
-              context,
-              icon: Icons.bar_chart_rounded,
-              iconBg: AppTheme.softGreenBg,
-              iconColor: AppTheme.statusGood,
-              value: '24',
-              title: 'Received Today',
-              subtitle: isManagement ? null : '+6 since noon',
-            ),
-            _kpiCard(
-              context,
-              icon: Icons.access_time_filled_rounded,
-              iconBg: const Color(0xFFEDE9FE),
-              iconColor: const Color(0xFF7C3AED),
-              value: '3',
-              title: 'Pending Logs',
-              subtitle: isManagement ? null : 'Review required',
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // Bottom Section: Admin Recent Logs OR Crew Log a new batch
-        if (isManagement)
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'CREW ACTIVITY',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Recent logs',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.navy,
-                          ),
-                        ),
-                      ],
-                    ),
-                    TextButton(
-                      onPressed: () {},
-                      child: const Text(
-                        'View all',
-                        style: TextStyle(
-                          color: AppTheme.statusGood,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(),
-                ...DummyData.recentLogs.map(
-                  (log) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.circle,
-                      size: 10,
-                      color: log['isGreen']
-                          ? AppTheme.emerald
-                          : const Color(0xFF3B82F6),
-                    ),
-                    title: Text(
-                      log['title'],
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.navy,
-                        fontSize: 14,
-                      ),
-                    ),
-                    subtitle: Text(
-                      log['subtitle'],
-                      style: const TextStyle(
-                        color: Color(0xFF64748B),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.softGreenBg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.add_box_rounded,
-                  color: AppTheme.statusGood,
-                ),
-              ),
-              title: const Text(
-                'Log a new batch',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.navy,
-                ),
-              ),
-              subtitle: const Text(
-                'Record ingredient usage',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const QualityControlScreen()),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _kpiCard(
-    BuildContext context, {
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required String value,
-    required String title,
-    String? subtitle,
-    bool isHighlighted = false,
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isHighlighted ? AppTheme.warningBg : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isHighlighted
-                ? AppTheme.warningBorder
-                : const Color(0xFFE2E8F0),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: iconColor, size: 22),
-                ),
-                if (!isManagement)
-                  const CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Color(0xFFF1F5F9),
-                    child: Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: AppTheme.navy,
-                    ),
-                  ),
-              ],
-            ),
-            const Spacer(),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.navy,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-            if (subtitle != null)
-              Text(
-                subtitle,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-              ),
-          ],
-        ),
       ),
     );
   }

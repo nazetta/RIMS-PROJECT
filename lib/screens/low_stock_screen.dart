@@ -1,42 +1,46 @@
 import 'package:material_ui/material_ui.dart';
-
-import '../core/dummy_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 import 'stock_update_screen.dart';
 
-class LowStockScreen extends StatelessWidget {
+class LowStockScreen extends ConsumerWidget {
   const LowStockScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final lowItems =
-        DummyData.inventoryItems
-            .where((i) => (i['quantity'] as int) <= (i['minStock'] as int))
-            .toList()
-          ..sort(
-            (a, b) => (a['quantity'] as int).compareTo(b['quantity'] as int),
-          );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inventoryAsync = ref.watch(inventoryStreamProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Low-Stock & Restock Alerts')),
-      body: lowItems.isEmpty
-          ? const Center(
-              child: Text(
-                'All stock levels are healthy. Nothing needs restocking right now.',
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: lowItems.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final item = lowItems[index];
-                final current = item['quantity'] as int;
-                final minStock = item['minStock'] as int;
-                final deficit = minStock - current;
-                final progress = minStock == 0
-                    ? 0.0
-                    : (current / minStock).clamp(0.0, 1.0);
+      body: inventoryAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Error: $err')),
+        data: (items) {
+          final lowItems = items
+              .where((i) =>
+                  ((i['quantity'] as num?)?.toInt() ?? 0) <=
+                  ((i['minStock'] as num?)?.toInt() ?? 0))
+              .toList()
+            ..sort((a, b) => ((a['quantity'] as num?)?.toInt() ?? 0)
+                .compareTo((b['quantity'] as num?)?.toInt() ?? 0));
+
+          if (lowItems.isEmpty) {
+            return const Center(
+              child: Text('All stock levels are healthy. Nothing needs restocking right now.'),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: lowItems.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final item = lowItems[index];
+              final current = (item['quantity'] as num?)?.toInt() ?? 0;
+              final minStock = (item['minStock'] as num?)?.toInt() ?? 0;
+              final deficit = minStock - current;
+              final progress = minStock == 0 ? 0.0 : (current / minStock).clamp(0.0, 1.0);
 
                 return Card(
                   child: Padding(
@@ -106,7 +110,9 @@ class LowStockScreen extends StatelessWidget {
                   ),
                 );
               },
-            ),
-    );
+            );
+          }, //Close data: (items) {
+        ), //Close body: inventoryAsync.when(...)
+      ); //Close return Scaffold(...)
   }
 }

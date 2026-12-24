@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/inventory_repository.dart';
 
-class StockUpdateScreen extends StatefulWidget {
+class StockUpdateScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> item;
   final bool isManagement;
 
@@ -11,10 +13,10 @@ class StockUpdateScreen extends StatefulWidget {
   });
 
   @override
-  State<StockUpdateScreen> createState() => _StockUpdateScreenState();
+  ConsumerState<StockUpdateScreen> createState() => _StockUpdateScreenState();
 }
 
-class _StockUpdateScreenState extends State<StockUpdateScreen> {
+class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
   final _qtyController = TextEditingController();
   String _action = 'Deduct'; // Add, Deduct, Move
 
@@ -24,7 +26,8 @@ class _StockUpdateScreenState extends State<StockUpdateScreen> {
     super.dispose();
   }
 
-  void _submitUpdate() {
+  // Save the stock update to Firestore (FR-03)
+  Future<void> _submitUpdate() async {
     final qty = int.tryParse(_qtyController.text.trim());
     if (qty == null || qty <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -35,7 +38,9 @@ class _StockUpdateScreenState extends State<StockUpdateScreen> {
       return;
     }
 
-    if (_action == 'Deduct' && qty > widget.item['quantity']) {
+    final currentQty = (widget.item['quantity'] as num?)?.toInt() ?? 0;
+
+    if (_action == 'Deduct' && qty > currentQty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Not enough stock available for this deduction.'),
@@ -44,12 +49,23 @@ class _StockUpdateScreenState extends State<StockUpdateScreen> {
       return;
     }
 
-    // TODO (Chan): Save stock update & movement log to Cloud Firestore (FR-03)
+    final newQty = _action == 'Add'
+        ? currentQty + qty
+        : _action == 'Deduct'
+            ? currentQty - qty
+            : currentQty; // 'Move' keeps total quantity or adjust as needed
+
+    await ref.read(inventoryRepositoryProvider).updateStock(
+          docId: widget.item['id'],
+          newQuantity: newQty,
+          reason: _action,
+          updatedBy: widget.isManagement ? 'Admin' : 'Crew',
+        );
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          '$_action $qty ${widget.item['unit']} recorded (UI Preview)',
-        ),
+        content: Text('$_action $qty ${widget.item['unit']} saved to Firestore'),
       ),
     );
     Navigator.pop(context);
