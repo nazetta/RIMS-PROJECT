@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 import 'add_stock_screen.dart';
@@ -315,12 +316,14 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    item['name'],
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: AppTheme.navy,
+                                  Flexible(
+                                    child: Text(
+                                      item['name'],
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        color: AppTheme.navy,
+                                      ),
                                     ),
                                   ),
                                   if (isLow) ...[
@@ -362,6 +365,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(width: 8),
 
                         // Stepper Box
                         Container(
@@ -372,6 +376,15 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                           child: Row(
                             children: [
                               IconButton(
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 34,
+                                  minHeight: 34,
+                                ),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
                                 icon: const Icon(
                                   Icons.remove,
                                   color: AppTheme.navy,
@@ -414,6 +427,15 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                               ),
                               if (widget.isManagement)
                                 IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 34,
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
                                   icon: const Icon(
                                     Icons.add,
                                     color: AppTheme.navy,
@@ -429,6 +451,14 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                         if (widget.isManagement) ...[
                           const SizedBox(width: 4),
                           IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                             icon: const Icon(
                               Icons.delete_outline,
                               color: AppTheme.statusDanger,
@@ -490,8 +520,8 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                           onPressed: _isSaving
                               ? null
                               : () => _saveAllChanges(
-                                    items.cast<Map<String, dynamic>>(),
-                                  ),
+                                  items.cast<Map<String, dynamic>>(),
+                                ),
                           icon: _isSaving
                               ? const SizedBox(
                                   width: 18,
