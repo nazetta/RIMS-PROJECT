@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/auth_repository.dart';
+
 class RegistrationScreen extends StatefulWidget {
-  const RegistrationScreen({super.key});
+  final AuthService authRepository;
+
+  const RegistrationScreen({super.key, required this.authRepository});
 
   @override
   State<RegistrationScreen> createState() => _RegistrationScreenState();
@@ -12,7 +16,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  String _selectedRole = 'Production Crew';
+
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -22,24 +27,51 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.dispose();
   }
 
-  void _registerCrew() {
+  Future<void> _registerCrew() async {
+    if (_isSubmitting) return;
+
     if (!_formKey.currentState!.validate()) return;
 
-    // TODO (Chan): Create account in Firebase Auth and save role in Firestore (FR-01)
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Registered ${_nameController.text.trim()} as$_selectedRole (UI Preview)',
+    setState(() => _isSubmitting = true);
+
+    try {
+      await widget.authRepository.registerProductionCrew(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        temporaryPassword: _passwordController.text,
+      );
+
+      if (!mounted) return;
+
+      // Return success to AccountScreen.
+      // The existing Admin session remains authenticated.
+      Navigator.of(context).pop(true);
+    } on AuthRepositoryException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Registration failed. Please try again.'),
+          backgroundColor: Colors.red,
         ),
-      ),
-    );
-    Navigator.pop(context);
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Register Staff Account')),
+      appBar: AppBar(title: const Text('Register Production Crew')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -47,29 +79,57 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const Text(
+                'Create a Crew Account',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Enter the details of the new Production Crew member.',
+                style: TextStyle(color: Colors.grey),
+              ),
+              const SizedBox(height: 24),
+
               TextFormField(
                 controller: _nameController,
+                enabled: !_isSubmitting,
+                textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
                   labelText: 'Full Name',
                   prefixIcon: Icon(Icons.person_outline),
+                  border: OutlineInputBorder(),
                 ),
-                validator: (val) => val == null || val.trim().isEmpty
-                    ? 'Please enter staff name'
-                    : null,
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter the crew member name.';
+                  }
+
+                  if (value.trim().length > 100) {
+                    return 'Name must not exceed 100 characters.';
+                  }
+
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
 
               TextFormField(
                 controller: _emailController,
+                enabled: !_isSubmitting,
                 keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
                 decoration: const InputDecoration(
                   labelText: 'Email Address',
                   prefixIcon: Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(),
                 ),
-                validator: (val) {
-                  if (val == null || !val.contains('@')) {
-                    return 'Please enter a valid email';
+                validator: (value) {
+                  if (value == null ||
+                      !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                          .hasMatch(value.trim())) {
+                    return 'Please enter a valid email address.';
                   }
+
                   return null;
                 },
               ),
@@ -77,35 +137,20 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
               TextFormField(
                 controller: _passwordController,
+                enabled: !_isSubmitting,
                 obscureText: true,
                 decoration: const InputDecoration(
                   labelText: 'Temporary Password',
                   prefixIcon: Icon(Icons.lock_outline),
+                  border: OutlineInputBorder(),
+                  helperText: 'Minimum 8 characters.',
                 ),
-                validator: (val) => val == null || val.length < 6
-                    ? 'Password must be at least 6 characters'
-                    : null,
-              ),
-              const SizedBox(height: 16),
+                validator: (value) {
+                  if (value == null || value.length < 8) {
+                    return 'Password must contain at least 8 characters.';
+                  }
 
-              DropdownButtonFormField<String>(
-                initialValue: _selectedRole,
-                decoration: const InputDecoration(
-                  labelText: 'Role',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'Production Crew',
-                    child: Text('Production Crew'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'Management',
-                    child: Text('Management'),
-                  ),
-                ],
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedRole = val);
+                  return null;
                 },
               ),
               const SizedBox(height: 24),
@@ -113,8 +158,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               SizedBox(
                 height: 48,
                 child: FilledButton(
-                  onPressed: _registerCrew,
-                  child: const Text('Register Production Crew'),
+                  onPressed: _isSubmitting ? null : _registerCrew,
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Register Production Crew'),
                 ),
               ),
             ],
