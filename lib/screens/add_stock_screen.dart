@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 
@@ -29,13 +30,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
   String _selectedCategory = 'Raw Ingredients';
 
   // Unit dropdown state (fixed options only)
-  final List<String> _unitOptions = [
-    'g',
-    'kg',
-    'ml',
-    'L',
-    'pcs',
-  ];
+  final List<String> _unitOptions = ['g', 'kg', 'ml', 'L', 'pcs'];
   String _selectedUnit = 'kg';
 
   String _expiryStatus = 'Fresh';
@@ -64,8 +59,8 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
     setState(() => _isSaving = true);
 
     try {
-      final qty = int.parse(_quantityController.text.trim());
-      final minStock = int.parse(_minStockController.text.trim());
+      final qty = double.parse(_quantityController.text.trim());
+      final minStock = double.parse(_minStockController.text.trim());
       final daysLeftText = _daysLeftController.text.trim();
       final daysLeft = daysLeftText.isEmpty ? null : int.parse(daysLeftText);
 
@@ -111,9 +106,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Add New Stock'),
-      ),
+      appBar: AppBar(title: const Text('Add New Stock')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -149,10 +142,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                 ),
                 items: _categoryOptions
                     .map(
-                      (cat) => DropdownMenuItem(
-                        value: cat,
-                        child: Text(cat),
-                      ),
+                      (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
                     )
                     .toList(),
                 onChanged: (val) {
@@ -190,7 +180,9 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _quantityController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       decoration: InputDecoration(
                         labelText: 'Quantity',
                         hintText: 'e.g. 10',
@@ -199,7 +191,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                         ),
                       ),
                       validator: (val) {
-                        final parsed = int.tryParse(val?.trim() ?? '');
+                        final parsed = double.tryParse(val?.trim() ?? '');
                         if (parsed == null || parsed < 0) {
                           return 'Enter a valid number.';
                         }
@@ -220,7 +212,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                         ),
                       ),
                       validator: (val) {
-                        final parsed = int.tryParse(val?.trim() ?? '');
+                        final parsed = double.tryParse(val?.trim() ?? '');
                         if (parsed == null || parsed < 0) {
                           return 'Enter a valid number.';
                         }
@@ -243,10 +235,8 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                 ),
                 items: _unitOptions
                     .map(
-                      (unit) => DropdownMenuItem(
-                        value: unit,
-                        child: Text(unit),
-                      ),
+                      (unit) =>
+                          DropdownMenuItem(value: unit, child: Text(unit)),
                     )
                     .toList(),
                 onChanged: (val) {
@@ -268,10 +258,8 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                 ),
                 items: _expiryOptions
                     .map(
-                      (status) => DropdownMenuItem(
-                        value: status,
-                        child: Text(status),
-                      ),
+                      (status) =>
+                          DropdownMenuItem(value: status, child: Text(status)),
                     )
                     .toList(),
                 onChanged: (val) {

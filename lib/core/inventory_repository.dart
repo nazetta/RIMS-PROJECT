@@ -2,28 +2,28 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // 1. Live stream of all inventory items
-final inventoryStreamProvider =
-    StreamProvider.autoDispose<List>((ref) {
+final inventoryStreamProvider = StreamProvider.autoDispose<List>((ref) {
   return FirebaseFirestore.instance
       .collection('inventory')
       .orderBy('name')
       .snapshots()
-      .map((snapshot) => snapshot.docs
-          .map((doc) => {'id': doc.id, ...doc.data()})
-          .toList());
+      .map(
+        (snapshot) =>
+            snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList(),
+      );
 });
 
 // 2. Derived stream for Low Stock items (FR-06)
-final recentMovementsProvider =
-    StreamProvider.autoDispose<List>((ref) {
+final recentMovementsProvider = StreamProvider.autoDispose<List>((ref) {
   return FirebaseFirestore.instance
       .collection('stock_movements')
       .orderBy('timestamp', descending: true)
       .limit(10)
       .snapshots()
-      .map((snapshot) => snapshot.docs
-          .map((doc) => {'id': doc.id, ...doc.data()})
-          .toList());
+      .map(
+        (snapshot) =>
+            snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList(),
+      );
 });
 
 // 3. Repository for CRUD & Stock Movement (FR-03)
@@ -41,7 +41,7 @@ class InventoryRepository {
 
   Future<void> updateStock({
     required String docId,
-    required int newQuantity,
+    required double newQuantity,
     required String reason,
     required String updatedBy,
   }) async {
