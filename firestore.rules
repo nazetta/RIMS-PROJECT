@@ -1,13 +1,17 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function signedIn() {
       return request.auth != null;
     }
 
     function userProfile() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
     }
 
     function isActiveUser() {
@@ -15,20 +19,88 @@ service cloud.firestore {
     }
 
     function isManagement() {
-      return isActiveUser() && userProfile().role == 'management';
+      return isActiveUser() &&
+        userProfile().role == 'management';
     }
 
+    // USER PROFILES
     match /users/{userId} {
-      // Users may read their own profile; Management may list crew profiles.
       allow get: if isActiveUser() &&
         (request.auth.uid == userId || isManagement());
+
       allow list: if isManagement();
 
-      // Role/profile creation and role changes are server-only (Admin SDK).
-      allow create, update, delete: if false;
+      allow create: if isManagement()
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'name',
+          'email',
+          'role',
+          'isActive',
+          'createdAt',
+          'createdBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'role',
+          'isActive',
+          'createdAt',
+          'createdBy'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.role == 'production_crew'
+        && request.resource.data.isActive == true
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
     }
 
-    // Add module-specific inventory/expense rules separately.
-    // Do not use a broad authenticated-user write rule for operational data.
+    // INVENTORY
+    match /inventory/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    // STOCK MOVEMENTS
+    match /stock_movements/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    // AI SCANNED RECEIPTS
+    match /scanned_receipts/{receiptId} {
+      allow read: if isManagement();
+
+      allow create: if isManagement()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.supplier is string
+        && request.resource.data.total is number
+        && request.resource.data.items is list
+        && request.resource.data.status == 'reviewed'
+        && request.resource.data.inventoryApplied == false;
+
+      allow update, delete: if false;
+    }
+
+    // PROCUREMENT / EXPENSE RECORDS
+    match /procurement/{procurementId} {
+      allow read: if isManagement();
+
+      allow create: if isManagement()
+        && request.resource.data.procurement_id == procurementId
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.supplier is string
+        && request.resource.data.total_cost is number
+        && request.resource.data.total_cost > 0
+        && request.resource.data.created_at == request.time;
+
+      allow update, delete: if false;
+    }
   }
 }

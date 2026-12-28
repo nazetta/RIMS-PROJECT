@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 import 'add_stock_screen.dart';
@@ -16,16 +17,22 @@ class InventoryListScreen extends ConsumerStatefulWidget {
 
 class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
   // Stores unsaved quantity changes: { docId: newQuantity }
-  final Map<String, int> _draftQuantities = {};
+  final Map<String, double> _draftQuantities = {};
   bool _isSaving = false;
 
-  void _adjustDraft(String docId, int currentQty, int delta) {
+  void _adjustDraft(String docId, double currentQty, double delta) {
     final nextQty = currentQty + delta;
     if (nextQty < 0) return;
 
     setState(() {
       _draftQuantities[docId] = nextQty;
     });
+  }
+
+  String _formatQuantity(double value) {
+    return value == value.truncateToDouble()
+        ? value.toInt().toString()
+        : value.toString();
   }
 
   Future<void> _saveAllChanges(List<Map<String, dynamic>> items) async {
@@ -45,7 +52,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
           (i) => i['id'] == docId,
           orElse: () => <String, dynamic>{},
         );
-        final originalQty = (originalItem['quantity'] as num?)?.toInt() ?? 0;
+        final originalQty = (originalItem['quantity'] as num?)?.toDouble() ?? 0;
 
         // Skip if user changed it back to the original value
         if (newQty == originalQty) continue;
@@ -135,7 +142,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
         // Count how many items have unsaved differences from Firestore
         final pendingChangesCount = items.where((i) {
           final id = i['id'] as String;
-          final original = (i['quantity'] as num?)?.toInt() ?? 0;
+          final original = (i['quantity'] as num?)?.toDouble() ?? 0;
           return _draftQuantities.containsKey(id) &&
               _draftQuantities[id] != original;
         }).length;
@@ -146,8 +153,8 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
         final lowCount = items.where((i) {
           final id = i['id'] as String;
           final displayQty =
-              _draftQuantities[id] ?? (i['quantity'] as num?)?.toInt() ?? 0;
-          final minStock = (i['minStock'] as num?)?.toInt() ?? 0;
+              _draftQuantities[id] ?? (i['quantity'] as num?)?.toDouble() ?? 0;
+          final minStock = (i['minStock'] as num?)?.toDouble() ?? 0;
           return displayQty < minStock;
         }).length;
 
@@ -285,9 +292,10 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                 ...List.generate(items.length, (index) {
                   final item = items[index];
                   final docId = item['id'] as String;
-                  final originalQty = (item['quantity'] as num?)?.toInt() ?? 0;
+                  final originalQty =
+                      (item['quantity'] as num?)?.toDouble() ?? 0;
                   final displayQty = _draftQuantities[docId] ?? originalQty;
-                  final minStock = (item['minStock'] as num?)?.toInt() ?? 0;
+                  final minStock = (item['minStock'] as num?)?.toDouble() ?? 0;
                   final isLow = displayQty < minStock;
                   final isEdited = displayQty != originalQty;
 
@@ -348,7 +356,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Minimum $minStock ${item['unit']}${isEdited ? ' (was $originalQty)' : ''}',
+                                'Minimum ${_formatQuantity(minStock)} ${item['unit']}${isEdited ? ' (was ${_formatQuantity(originalQty)})' : ''}',
                                 style: TextStyle(
                                   color: isEdited
                                       ? AppTheme.statusGood
@@ -395,7 +403,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                                 child: Column(
                                   children: [
                                     Text(
-                                      '$displayQty',
+                                      _formatQuantity(displayQty),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         color: AppTheme.navy,
@@ -490,8 +498,8 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                           onPressed: _isSaving
                               ? null
                               : () => _saveAllChanges(
-                                    items.cast<Map<String, dynamic>>(),
-                                  ),
+                                  items.cast<Map<String, dynamic>>(),
+                                ),
                           icon: _isSaving
                               ? const SizedBox(
                                   width: 18,

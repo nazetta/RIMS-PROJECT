@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 /// Application role values stored in users/{uid}.role.
 enum UserRole { management, productionCrew }
@@ -29,8 +29,8 @@ class AppUser {
       'management' => UserRole.management,
       'production_crew' => UserRole.productionCrew,
       _ => throw const AuthRepositoryException(
-          'Your account has an invalid role. Please contact your manager.',
-        ),
+        'Your account has an invalid role. Please contact your manager.',
+      ),
     };
 
     return AppUser(
@@ -56,33 +56,34 @@ class AuthRepositoryException implements Exception {
 /// Firebase authentication and user-profile boundary for the RIMS UI.
 /// Authentication interface used by the application UI.
 /// This allows widget tests to use a fake repository without Firebase.
+
 abstract class AuthService {
   Stream<User?> get authStateChanges;
 
   Future<AppUser> getUserProfile(String uid);
 
-  Future<AppUser> signIn({
-    required String email,
-    required String password,
-  });
+  Future<AppUser> signIn({required String email, required String password});
 
   Future<void> signOut();
+
+  Future<void> registerProductionCrew({
+    required String name,
+    required String email,
+    required String temporaryPassword,
+  });
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchCrewAccounts();
 }
 
 /// Firebase authentication and user-profile boundary for the RIMS UI.
 class AuthRepository implements AuthService {
-  AuthRepository({
-    FirebaseAuth? auth,
-    FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
-  })  : _auth = auth ?? FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance,
-        _functions = functions ??
-            FirebaseFunctions.instanceFor(region: 'asia-southeast1');
+  AuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
+    : _auth = auth ?? FirebaseAuth.instance,
+      _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+
   @override
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
@@ -115,7 +116,8 @@ class AuthRepository implements AuthService {
     } on FirebaseAuthException catch (error) {
       throw AuthRepositoryException(_authErrorMessage(error));
     } on FirebaseException catch (error) {
-      if (error.code == 'unavailable' || error.code == 'network-request-failed') {
+      if (error.code == 'unavailable' ||
+          error.code == 'network-request-failed') {
         throw const AuthRepositoryException(
           'No internet connection. Please connect to Wi-Fi or mobile data to log in.',
         );
@@ -123,7 +125,8 @@ class AuthRepository implements AuthService {
       rethrow;
     }
   }
-@override
+
+  @override
   Future<AppUser> getUserProfile(String uid) async {
     final snapshot = await _firestore.collection('users').doc(uid).get();
     if (!snapshot.exists || snapshot.data() == null) {
@@ -135,25 +138,131 @@ class AuthRepository implements AuthService {
     return AppUser.fromMap(uid, snapshot.data()!);
   }
 
-  /// Calls the trusted server function. The caller's session is not changed:
-  /// account creation is performed with the Firebase Admin SDK on the server.
+  /// Creates a Crew account through a secondary Firebase Auth instance,
+  /// preserving the active Management session. The Crew profile is written
+  /// to Firestore using the primary Management session.
+
+  @override
   Future<void> registerProductionCrew({
     required String name,
     required String email,
     required String temporaryPassword,
   }) async {
+    final admin = _auth.currentUser;
+
+    if (admin == null) {
+      throw const AuthRepositoryException(
+        'Your session has expired. Please log in again.',
+      );
+    }
+
+    // Verify the current user before creating another account.
+    final adminProfile = await _firestore
+        .collection('users')
+        .doc(admin.uid)
+        .get();
+
+    if (!adminProfile.exists ||
+        adminProfile.data()?['role'] != 'management' ||
+        adminProfile.data()?['isActive'] != true) {
+      throw const AuthRepositoryException(
+        'Only active Management users can register Production Crew.',
+      );
+    }
+
+    FirebaseAuth? secondaryAuth;
+    User? createdUser;
+    bool profileCreated = false;
+
     try {
-      final callable = _functions.httpsCallable('createProductionCrew');
-      await callable.call(<String, dynamic>{
+      // Reuse the secondary Firebase app if it already exists.
+      final existingApps = Firebase.apps
+          .where((app) => app.name == 'crew-registration')
+          .toList();
+
+      final secondaryApp = existingApps.isNotEmpty
+          ? existingApps.first
+          : await Firebase.initializeApp(
+              name: 'crew-registration',
+              options: Firebase.app().options,
+            );
+
+      // This instance has an independent authentication session.
+      secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+
+      await secondaryAuth.signOut();
+
+      // Create the Crew login without changing the Management session.
+      final credential = await secondaryAuth.createUserWithEmailAndPassword(
+        email: email.trim().toLowerCase(),
+        password: temporaryPassword,
+      );
+
+      createdUser = credential.user;
+
+      if (createdUser == null) {
+        throw const AuthRepositoryException(
+          'Unable to create the Crew account. Please try again.',
+        );
+      }
+
+      // Save the Crew profile using the primary Firestore session.
+      await _firestore.collection('users').doc(createdUser.uid).set({
+        'uid': createdUser.uid,
         'name': name.trim(),
         'email': email.trim().toLowerCase(),
-        'password': temporaryPassword,
+        'role': 'production_crew',
+        'isActive': true,
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': admin.uid,
       });
-    } on FirebaseFunctionsException catch (error) {
-      throw AuthRepositoryException(_functionErrorMessage(error));
+
+      profileCreated = true;
+    } catch (error) {
+      // Roll back the Authentication account if profile creation failed.
+      if (createdUser != null && !profileCreated) {
+        try {
+          await createdUser.delete();
+        } catch (_) {
+          throw const AuthRepositoryException(
+            'The Crew login may have been created, but its Firestore profile '
+            'could not be saved or the login could not be rolled back. '
+            'Check Firebase Authentication before retrying.',
+          );
+        }
+      }
+
+      if (error is AuthRepositoryException) {
+        rethrow;
+      }
+
+      if (error is FirebaseAuthException) {
+        throw AuthRepositoryException(_registrationAuthErrorMessage(error));
+      }
+
+      if (error is FirebaseException) {
+        throw AuthRepositoryException(
+          _registrationFirestoreErrorMessage(error),
+        );
+      }
+
+      throw const AuthRepositoryException(
+        'Crew registration failed. Please try again.',
+      );
+    } finally {
+      // Sign out only the secondary instance.
+      // The Management account remains signed in on the primary instance.
+      if (secondaryAuth != null) {
+        try {
+          await secondaryAuth.signOut();
+        } catch (_) {
+          // Cleanup failure must not replace the registration result.
+        }
+      }
     }
   }
 
+  @override
   Stream<QuerySnapshot<Map<String, dynamic>>> watchCrewAccounts() {
     return _firestore
         .collection('users')
@@ -161,7 +270,8 @@ class AuthRepository implements AuthService {
         .orderBy('createdAt', descending: true)
         .snapshots();
   }
-@override
+
+  @override
   Future<void> signOut() async {
     await _auth.signOut();
   }
@@ -185,21 +295,34 @@ class AuthRepository implements AuthService {
     }
   }
 
-  String _functionErrorMessage(FirebaseFunctionsException error) {
+  String _registrationAuthErrorMessage(FirebaseAuthException error) {
     switch (error.code) {
-      case 'already-exists':
-        return 'Email already in use.';
-      case 'permission-denied':
-        return 'Only active Management users can register Production Crew.';
-      case 'invalid-argument':
-        return error.message ?? 'Please check the registration details.';
-      case 'unauthenticated':
-        return 'Your session has expired. Please log in again.';
-      case 'unavailable':
-      case 'deadline-exceeded':
-        return 'Unable to reach the server. Check your internet connection and try again.';
+      case 'email-already-in-use':
+        return 'This email address is already registered.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'weak-password':
+        return 'The password is too weak. Use at least 8 characters.';
+      case 'network-request-failed':
+        return 'Network connection failed. Please try again.';
+      case 'operation-not-allowed':
+        return 'Email and password registration is disabled in Firebase.';
       default:
-        return 'Crew registration failed. Please try again.';
+        return 'Unable to create Crew login: ${error.message ?? error.code}';
+    }
+  }
+
+  String _registrationFirestoreErrorMessage(FirebaseException error) {
+    switch (error.code) {
+      case 'permission-denied':
+        return 'Permission denied. Only active Management users can '
+            'register Production Crew.';
+      case 'unavailable':
+        return 'Firestore is unavailable. Check your internet connection.';
+      case 'network-request-failed':
+        return 'Network connection failed. Please try again.';
+      default:
+        return 'Unable to save Crew profile: ${error.message ?? error.code}';
     }
   }
 }

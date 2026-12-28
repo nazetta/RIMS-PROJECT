@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/inventory_repository.dart';
 import '../core/theme/app_theme.dart';
 
@@ -14,9 +15,11 @@ class DashboardScreen extends ConsumerWidget {
     final items = inventoryAsync.value ?? [];
     final totalBatches = items.length;
     final lowCount = items
-        .where((i) =>
-            ((i['quantity'] as num?)?.toInt() ?? 0) <
-            ((i['minStock'] as num?)?.toInt() ?? 0))
+        .where(
+          (i) =>
+              ((i['quantity'] as num?)?.toDouble() ?? 0.0) <
+              ((i['minStock'] as num?)?.toDouble() ?? 0.0),
+        )
         .length;
 
     // Build a lookup map: { itemId: itemName } so existing and new logs show names
@@ -200,7 +203,8 @@ class DashboardScreen extends ConsumerWidget {
                       final log = logs[index];
                       final reason =
                           log['reason']?.toString() ?? 'Stock update';
-                      final newQty = (log['newQuantity'] as num?)?.toInt() ?? 0;
+                      final newQty =
+                          (log['newQuantity'] as num?)?.toDouble() ?? 0.0;
                       final updatedBy =
                           log['updatedBy']?.toString() ?? 'Unknown';
                       final itemId = log['itemId']?.toString() ?? '';
@@ -209,10 +213,11 @@ class DashboardScreen extends ConsumerWidget {
                       final logItemName = log['itemName']?.toString();
                       final displayName =
                           (logItemName != null && logItemName.isNotEmpty)
-                              ? logItemName
-                              : (itemNamesById[itemId] ?? 'Deleted Item');
+                          ? logItemName
+                          : (itemNamesById[itemId] ?? 'Deleted Item');
 
-                      final isAdd = reason.toLowerCase().contains('add') ||
+                      final isAdd =
+                          reason.toLowerCase().contains('add') ||
                           reason.toLowerCase().contains('restock');
                       final dotColor = isAdd
                           ? AppTheme.emerald
@@ -307,11 +312,7 @@ class _KpiCard extends StatelessWidget {
               color: iconBgColor,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: 24,
-            ),
+            child: Icon(icon, color: iconColor, size: 24),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

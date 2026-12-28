@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/inventory_repository.dart';
 
 class StockUpdateScreen extends ConsumerStatefulWidget {
@@ -28,7 +29,7 @@ class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
 
   // Save the stock update to Firestore (FR-03)
   Future<void> _submitUpdate() async {
-    final qty = int.tryParse(_qtyController.text.trim());
+    final qty = double.tryParse(_qtyController.text.trim());
     if (qty == null || qty <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -38,7 +39,7 @@ class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
       return;
     }
 
-    final currentQty = (widget.item['quantity'] as num?)?.toInt() ?? 0;
+    final currentQty = (widget.item['quantity'] as num?)?.toDouble() ?? 0.0;
 
     if (_action == 'Deduct' && qty > currentQty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -52,10 +53,12 @@ class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
     final newQty = _action == 'Add'
         ? currentQty + qty
         : _action == 'Deduct'
-            ? currentQty - qty
-            : currentQty; // 'Move' keeps total quantity or adjust as needed
+        ? currentQty - qty
+        : currentQty; // 'Move' keeps total quantity or adjust as needed
 
-    await ref.read(inventoryRepositoryProvider).updateStock(
+    await ref
+        .read(inventoryRepositoryProvider)
+        .updateStock(
           docId: widget.item['id'],
           newQuantity: newQty,
           reason: _action,
@@ -65,7 +68,9 @@ class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$_action $qty ${widget.item['unit']} saved to Firestore'),
+        content: Text(
+          '$_action $qty ${widget.item['unit']} saved to Firestore',
+        ),
       ),
     );
     Navigator.pop(context);
@@ -119,7 +124,9 @@ class _StockUpdateScreenState extends ConsumerState<StockUpdateScreen> {
 
             TextField(
               controller: _qtyController,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'Quantity (${widget.item['unit']})',
                 hintText: 'Enter quantity in ${widget.item['unit']}',

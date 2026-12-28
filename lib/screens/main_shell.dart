@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'account_screen.dart';
 import 'ai_scanner_screen.dart';
 import 'dashboard_screen.dart';
@@ -50,7 +51,10 @@ class _MainShellState extends State<MainShell> {
         ? [
             const DashboardScreen(),
             const InventoryListScreen(isManagement: true),
-            const AccountScreen(isManagement: true),
+            AccountScreen(
+              isManagement: true,
+              authRepository: widget.authRepository,
+            ),
             const QualityControlScreen(),
             const AiScannerScreen(),
           ]
@@ -102,18 +106,18 @@ class _MainShellState extends State<MainShell> {
                   tooltip: 'Logout',
                   icon: const Icon(Icons.logout_rounded),
                   onPressed: () async {
-  try {
-    await widget.authRepository.signOut();
-  } catch (e) {
-    if (!context.mounted) return;
+                    try {
+                      await widget.authRepository.signOut();
+                    } catch (e) {
+                      if (!context.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Unable to log out. Please try again.'),
-      ),
-    );
-  }
-},
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Unable to log out. Please try again.'),
+                        ),
+                      );
+                    }
+                  },
                 ),
               ]
             : null,
